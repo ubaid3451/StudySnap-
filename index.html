@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StudySnap – AI Notes Summarizer</title>
-  <meta name="description" content="StudySnap uses Claude AI to summarize your lecture notes, generate quizzes, and simplify complex topics for students." />
+  <meta name="description" content="StudySnap uses Google Gemini AI to summarize your lecture notes, generate quizzes, and simplify complex topics for students." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -756,15 +756,15 @@
 <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <div class="modal">
     <div class="modal-title" id="modal-title">⚙️ API Settings</div>
-    <div class="modal-sub">Your key is stored locally in your browser and never sent anywhere except the Claude API.</div>
+    <div class="modal-sub">Your key is stored locally in your browser and never sent anywhere except the Gemini API.</div>
 
     <div class="api-note">
-      🔑 Get your free API key from <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>. You need a Claude API key to use StudySnap.
+      🔑 Get your <strong>free</strong> Gemini API key from <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com</a>. The free tier is generous — no billing required.
     </div>
 
-    <label class="field-label" for="api-key-input">Anthropic API Key</label>
+    <label class="field-label" for="api-key-input">Google Gemini API Key</label>
     <div class="input-group">
-      <input type="password" id="api-key-input" placeholder="sk-ant-api03-…" autocomplete="off" />
+      <input type="password" id="api-key-input" placeholder="AIzaSy…" autocomplete="off" />
       <button class="toggle-vis" id="toggle-key-vis" aria-label="Toggle key visibility">👁️</button>
     </div>
 
@@ -881,14 +881,14 @@ document.getElementById('toggle-key-vis').addEventListener('click', () => {
 document.getElementById('modal-save').addEventListener('click', () => {
   const key = apiInput.value.trim();
   if (!key) { showToast('Please enter an API key', 'error'); return; }
-  if (!key.startsWith('sk-ant')) { showToast('Key should start with sk-ant…', 'error'); return; }
+  if (!key.startsWith('AIza')) { showToast('Gemini keys start with AIza…', 'error'); return; }
   localStorage.setItem('ss-api-key', key);
   modal.classList.remove('open');
   showToast('API key saved! 🎉', 'success');
 });
 
 /* ═══════════════════════════════════════════════════════════════════
-   6. CLAUDE API CALL
+   6. GEMINI API CALL
 ═══════════════════════════════════════════════════════════════════ */
 const SYSTEM_PROMPTS = {
   summary: 'You are a study assistant. Summarize the following notes into clear bullet points grouped by topic. Use markdown formatting with ## headers for each topic group and • bullets for points. Keep each point concise yet informative.',
@@ -896,12 +896,15 @@ const SYSTEM_PROMPTS = {
   explain: 'Explain the following notes as if teaching a beginner. Use simple language and analogies. Break down complex ideas into everyday concepts. Use short paragraphs, and feel free to use a friendly, encouraging tone. Structure with clear sections using ## headings.'
 };
 
+const GEMINI_MODEL  = 'gemini-2.0-flash';
+const GEMINI_BASE   = 'https://generativelanguage.googleapis.com/v1beta/models';
+
 async function callClaude(type) {
   const key   = localStorage.getItem('ss-api-key');
   const notes = notesInput.value.trim();
 
   if (!key) {
-    showToast('Set your API key first via ⚙️ Settings', 'error');
+    showToast('Set your Gemini API key first via ⚙️ Settings', 'error');
     document.getElementById('settings-btn').click();
     return;
   }
@@ -922,22 +925,24 @@ async function callClaude(type) {
   const btns = ['btn-summarize','btn-quiz','btn-explain'].map(id => document.getElementById(id));
   btns.forEach(b => b.disabled = true);
 
-  const t0 = Date.now();
+  const t0  = Date.now();
+  const url = `${GEMINI_BASE}/${GEMINI_MODEL}:generateContent?key=${key}`;
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await fetch(url, {
       method:  'POST',
-      headers: {
-        'Content-Type':      'application/json',
-        'x-api-key':         key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model:      'claude-sonnet-4-5',
-        max_tokens: 2048,
-        system:     SYSTEM_PROMPTS[type],
-        messages:   [{ role: 'user', content: notes }]
+        system_instruction: {
+          parts: [{ text: SYSTEM_PROMPTS[type] }]
+        },
+        contents: [{
+          parts: [{ text: notes }]
+        }],
+        generationConfig: {
+          maxOutputTokens: 2048,
+          temperature: 0.7
+        }
       })
     });
 
@@ -948,7 +953,7 @@ async function callClaude(type) {
     }
 
     const data = await res.json();
-    const text = data?.content?.[0]?.text || '';
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
 
     renderOutput(type, text, elapsed);
